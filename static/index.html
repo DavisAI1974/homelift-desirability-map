@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HomeLift Market Desirability</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+        #container { display: flex; flex-direction: column; height: 100vh; }
+        #header { background: linear-gradient(135deg, #0c4a6e 0%, #075985 100%); padding: 16px 24px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+        #header h1 { font-size: 22px; color: white; font-weight: 600; }
+        #controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+        #timeline-buttons { display: flex; gap: 8px; }
+        .timeline-btn { padding: 8px 16px; border: 2px solid rgba(255,255,255,0.3); background: transparent; color: white; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; transition: all 0.2s; }
+        .timeline-btn:hover { border-color: rgba(255,255,255,0.6); background: rgba(255,255,255,0.1); }
+        .timeline-btn.active { background: white; color: #0c4a6e; border-color: white; }
+
+        /* Toggle buttons - independent on/off */
+        .toggle-group { display: flex; gap: 8px; }
+        .toggle-btn { padding: 8px 14px; border: 2px solid rgba(255,255,255,0.3); background: transparent; color: rgba(255,255,255,0.7); border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 12px; transition: all 0.2s; }
+        .toggle-btn:hover { border-color: rgba(255,255,255,0.5); }
+        .toggle-btn.on { background: #10b981; color: white; border-color: #10b981; }
+
+        .search-container { display: flex; gap: 8px; }
+        .city-search { padding: 8px 14px; border: 2px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.1); color: white; border-radius: 6px; font-weight: 500; font-size: 14px; width: 220px; transition: all 0.2s; }
+        .city-search::placeholder { color: rgba(255,255,255,0.5); }
+        .city-search:focus { outline: none; border-color: white; background: rgba(255,255,255,0.2); }
+        .search-btn { padding: 8px 14px; border: 2px solid white; background: white; color: #0c4a6e; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; transition: all 0.2s; }
+        .search-btn:hover { background: #f0f9ff; }
+        .search-btn:disabled { background: #94a3b8; border-color: #94a3b8; color: white; cursor: not-allowed; }
+
+        #map-container { flex: 1; display: flex; position: relative; }
+        #map { flex: 1; }
+        .loading-msg { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; padding: 20px 40px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.2); z-index: 2000; font-weight: 600; color: #0c4a6e; }
+
+        .legend { position: absolute; bottom: 30px; right: 30px; background: white; padding: 16px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); z-index: 1000; }
+        .legend h4 { font-size: 14px; margin-bottom: 12px; color: #0f172a; font-weight: 600; }
+        .legend-item { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+        .legend-color { width: 28px; height: 16px; border-radius: 3px; }
+        .legend-label { font-size: 11px; color: #475569; }
+
+        .rec-strong-buy { background: #dcfce7; color: #166534; }
+        .rec-buy { background: #dbeafe; color: #1e40af; }
+        .rec-hold { background: #fef3c7; color: #92400e; }
+        .rec-caution { background: #fee2e2; color: #991b1b; }
+        .rec-generational { background: #f3e8ff; color: #6b21a8; }
+        .rec-watch { background: #e0e7ff; color: #3730a3; }
+        .rec-legacy-wealth { background: #fae8ff; color: #86198f; }
+
+        .leaflet-popup-content-wrapper { border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); }
+        .leaflet-popup-content { margin: 16px; font-family: inherit; }
+
+        /* Detail Panel */
+        #detail-panel { width: 0; background: white; box-shadow: -4px 0 20px rgba(0,0,0,0.1); overflow-y: auto; transition: width 0.3s ease; z-index: 1001; }
+        #detail-panel.open { width: 400px; }
+        .panel-header { background: linear-gradient(135deg, #0c4a6e 0%, #075985 100%); color: white; padding: 20px; position: sticky; top: 0; z-index: 10; }
+        .panel-header h2 { font-size: 28px; margin-bottom: 4px; }
+        .panel-header .location { opacity: 0.8; font-size: 14px; }
+        .panel-close { position: absolute; top: 16px; right: 16px; background: rgba(255,255,255,0.2); border: none; color: white; width: 32px; height: 32px; border-radius: 50%; font-size: 20px; cursor: pointer; transition: background 0.2s; }
+        .panel-close:hover { background: rgba(255,255,255,0.3); }
+        .panel-content { padding: 20px; }
+        .panel-section { margin-bottom: 24px; }
+        .panel-section h3 { font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0; }
+
+        .timeline-scores { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+        .timeline-score-box { text-align: center; padding: 12px 6px; background: #f8fafc; border-radius: 8px; border: 2px solid #e2e8f0; cursor: pointer; transition: all 0.2s; }
+        .timeline-score-box:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(12, 74, 110, 0.15); }
+        .timeline-score-box.active { border-color: #0c4a6e; background: #f0f9ff; }
+        .timeline-score-box .label { font-size: 9px; color: #64748b; margin-bottom: 4px; }
+        .timeline-score-box .score { font-size: 22px; font-weight: 700; color: #0c4a6e; }
+        .timeline-score-box .rec { font-size: 9px; font-weight: 600; margin-top: 4px; padding: 2px 6px; border-radius: 4px; display: inline-block; }
+
+        .signal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .signal-item { background: #f8fafc; padding: 12px; border-radius: 8px; }
+        .signal-item .label { font-size: 10px; color: #64748b; margin-bottom: 4px; }
+        .signal-item .value { font-size: 16px; font-weight: 600; color: #0f172a; }
+        .signal-item .subtext { font-size: 10px; color: #94a3b8; }
+        .metric-bar { height: 5px; background: #e2e8f0; border-radius: 3px; margin-top: 6px; overflow: hidden; }
+        .metric-bar-fill { height: 100%; background: #0c4a6e; border-radius: 3px; }
+        .trend-up { color: #059669; }
+        .trend-down { color: #dc2626; }
+
+        /* Score Detail Modal */
+        .score-detail-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); z-index: 2000; justify-content: center; align-items: center; }
+        .score-detail-overlay.visible { display: flex; }
+        .score-detail-modal { background: white; border-radius: 16px; max-width: 580px; max-height: 85vh; overflow-y: auto; box-shadow: 0 25px 50px rgba(0,0,0,0.3); margin: 20px; }
+        .score-detail-header { background: linear-gradient(135deg, #0c4a6e 0%, #075985 100%); color: white; padding: 24px; position: sticky; top: 0; }
+        .score-detail-header h3 { font-size: 13px; opacity: 0.8; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 1px; }
+        .score-detail-header .big-score { font-size: 56px; font-weight: 700; line-height: 1; }
+        .score-detail-header .rec-badge { display: inline-block; padding: 6px 16px; border-radius: 20px; font-weight: 600; font-size: 13px; margin-top: 12px; }
+        .score-detail-close { position: absolute; top: 20px; right: 20px; background: rgba(255,255,255,0.2); border: none; color: white; width: 36px; height: 36px; border-radius: 50%; font-size: 20px; cursor: pointer; transition: background 0.2s; }
+        .score-detail-close:hover { background: rgba(255,255,255,0.3); }
+        .score-detail-body { padding: 24px; }
+        .factor-section { margin-bottom: 24px; }
+        .factor-section h4 { font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+        .factor-section h4::before { content: ''; width: 4px; height: 16px; background: #0c4a6e; border-radius: 2px; }
+        .factor-list { list-style: none; }
+        .factor-list li { padding: 10px 0; border-bottom: 1px solid #f1f5f9; display: flex; align-items: flex-start; gap: 12px; font-size: 13px; color: #334155; }
+        .factor-list li:last-child { border-bottom: none; }
+        .factor-icon { width: 24px; height: 24px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 12px; flex-shrink: 0; }
+        .factor-icon.positive { background: #dcfce7; color: #166534; }
+        .factor-icon.negative { background: #fee2e2; color: #991b1b; }
+        .factor-icon.neutral { background: #f1f5f9; color: #64748b; }
+        .factor-impact { margin-left: auto; font-weight: 600; font-size: 11px; padding: 2px 8px; border-radius: 4px; }
+        .factor-impact.high { background: #dcfce7; color: #166534; }
+        .factor-impact.medium { background: #fef3c7; color: #92400e; }
+        .factor-impact.low { background: #f1f5f9; color: #64748b; }
+        .expert-analysis { background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); border-radius: 12px; padding: 20px; margin-top: 8px; }
+        .expert-analysis h4 { font-size: 13px; color: #0c4a6e; margin-bottom: 12px; }
+        .expert-analysis p { font-size: 13px; line-height: 1.7; color: #334155; margin-bottom: 12px; }
+        .expert-highlight { background: white; border-left: 3px solid #0c4a6e; padding: 12px 16px; margin: 16px 0; font-style: italic; color: #475569; font-size: 13px; }
+
+        /* Powered by badge */
+        .powered-by { position: absolute; bottom: 30px; left: 30px; background: white; padding: 10px 16px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); font-size: 11px; color: #64748b; z-index: 1000; }
+        .powered-by strong { color: #0c4a6e; }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="header">
+            <h1>HomeLift Market Desirability</h1>
+            <div id="controls">
+                <div class="search-container">
+                    <input type="text" id="citySearch" class="city-search" placeholder="City, State (e.g. Columbus, OH)">
+                    <button id="searchBtn" class="search-btn">Search</button>
+                </div>
+                <div class="toggle-group">
+                    <button id="toggleHeatmap" class="toggle-btn on">Heatmap</button>
+                    <button id="toggleMarkers" class="toggle-btn">Markers</button>
+                </div>
+                <div id="timeline-buttons">
+                    <button class="timeline-btn active" data-timeline="present">Now</button>
+                    <button class="timeline-btn" data-timeline="mo18">18mo</button>
+                    <button class="timeline-btn" data-timeline="yr3">3yr</button>
+                    <button class="timeline-btn" data-timeline="yr5">5yr+</button>
+                </div>
+            </div>
+        </div>
+        <div id="map-container">
+            <div id="map"></div>
+            <div id="detail-panel">
+                <div class="panel-header">
+                    <button class="panel-close">&times;</button>
+                    <h2 id="panel-zip">43201</h2>
+                    <div class="location" id="panel-location">Victorian Village, Columbus</div>
+                </div>
+                <div class="panel-content">
+                    <div class="panel-section">
+                        <h3>Desirability by Timeline</h3>
+                        <div class="timeline-scores" id="panel-timelines"></div>
+                    </div>
+                    <div class="panel-section">
+                        <h3>Market Indicators</h3>
+                        <div class="signal-grid" id="panel-market"></div>
+                    </div>
+                    <div class="panel-section">
+                        <h3>Quality Factors</h3>
+                        <div class="signal-grid" id="panel-quality"></div>
+                    </div>
+                </div>
+            </div>
+            <div id="loadingMsg" class="loading-msg" style="display:none;">Loading market data...</div>
+
+            <div id="scoreDetailOverlay" class="score-detail-overlay">
+                <div class="score-detail-modal">
+                    <div class="score-detail-header">
+                        <button class="score-detail-close">&times;</button>
+                        <h3 id="scoreDetailTimeline">Present Score</h3>
+                        <div class="big-score" id="scoreDetailValue">85</div>
+                        <div class="rec-badge" id="scoreDetailRec">Strong Buy</div>
+                    </div>
+                    <div class="score-detail-body">
+                        <div class="factor-section">
+                            <h4>Key Score Drivers</h4>
+                            <ul class="factor-list" id="scoreFactorList"></ul>
+                        </div>
+                        <div class="expert-analysis" id="expertAnalysis"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="legend">
+                <h4>Desirability Score</h4>
+                <div class="legend-item"><div class="legend-color" style="background:#0c4a6e"></div><span class="legend-label">90-100 Exceptional</span></div>
+                <div class="legend-item"><div class="legend-color" style="background:#075985"></div><span class="legend-label">80-89 Strong</span></div>
+                <div class="legend-item"><div class="legend-color" style="background:#0369a1"></div><span class="legend-label">70-79 Good</span></div>
+                <div class="legend-item"><div class="legend-color" style="background:#0284c7"></div><span class="legend-label">60-69 Moderate</span></div>
+                <div class="legend-item"><div class="legend-color" style="background:#0ea5e9"></div><span class="legend-label">50-59 Fair</span></div>
+                <div class="legend-item"><div class="legend-color" style="background:#38bdf8"></div><span class="legend-label">40-49 Marginal</span></div>
+                <div class="legend-item"><div class="legend-color" style="background:#7dd3fc"></div><span class="legend-label">Below 40</span></div>
+            </div>
+
+            <div class="powered-by">Powered by <strong>HomeLift</strong> Market Intelligence</div>
+        </div>
+    </div>
+
+    <script>
+    window.addEventListener('load', function() {
+        // Get city from URL params
+        const urlParams = new URLSearchParams(window.location.search);
+        const initialCity = urlParams.get('city') || 'Columbus';
+        const initialState = urlParams.get('state') || 'OH';
+
+        let currentTimeline = 'present';
+        let geoJsonLayer;
+        let markersLayer;
+        let heatmapVisible = true;
+        let markersVisible = false;
+        let homeliftData = [];
+        let currentState = initialState;
+        let currentCity = initialCity;
+        let theMap;
+
+        // Set initial search value
+        document.getElementById('citySearch').value = `${initialCity}, ${initialState}`;
+
+        // State GeoJSON mapping
+        const stateGeoJsonMap = {
+            'OH': 'oh_ohio', 'TX': 'tx_texas', 'TN': 'tn_tennessee', 'NC': 'nc_north_carolina',
+            'GA': 'ga_georgia', 'FL': 'fl_florida', 'CA': 'ca_california', 'NY': 'ny_new_york', 'CO': 'co_colorado'
+        };
+
+        // City coordinates for initial zoom
+        const cityCoords = {
+            'Columbus': [39.9612, -82.9988],
+            'Colorado Springs': [38.8339, -104.8214],
+            'Denver': [39.7392, -104.9903],
+            'Austin': [30.2672, -97.7431],
+            'Nashville': [36.1627, -86.7816],
+            'Atlanta': [33.7490, -84.3880],
+            'Miami': [25.7617, -80.1918],
+            'Los Angeles': [34.0522, -118.2437],
+            'New York': [40.7128, -74.0060],
+        };
+
+        const coords = cityCoords[initialCity] || [39.8283, -98.5795];
+        theMap = L.map('map').setView(coords, 11);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap'
+        }).addTo(theMap);
+
+        function showLoading(show) {
+            document.getElementById('loadingMsg').style.display = show ? 'block' : 'none';
+            document.getElementById('searchBtn').disabled = show;
+        }
+
+        function getColor(score) {
+            return score >= 90 ? '#0c4a6e' : score >= 80 ? '#075985' : score >= 70 ? '#0369a1' :
+                   score >= 60 ? '#0284c7' : score >= 50 ? '#0ea5e9' : score >= 40 ? '#38bdf8' : '#7dd3fc';
+        }
+
+        function getRecClass(rec) {
+            return 'rec-' + rec.toLowerCase().replace(/\s+/g, '-').replace(/\+/g, '');
+        }
+
+        function formatCurrency(value) {
+            return value ? '$' + value.toLocaleString() : 'N/A';
+        }
+
+        function formatPercent(value) {
+            if (value === null || value === undefined) return 'N/A';
+            return (value > 0 ? '+' : '') + value.toFixed(1) + '%';
+        }
+
+        const timelineLabels = { present: 'Present', mo18: '18-Month', yr3: '3-Year', yr5: '5+ Year' };
+
+        // Score factors generator
+        function generateScoreFactors(zipData, timeline) {
+            const factors = [];
+            if (zipData.school_rating) {
+                const impact = zipData.school_rating >= 8 ? 'positive' : zipData.school_rating >= 6 ? 'neutral' : 'negative';
+                factors.push({ icon: '🎓', iconClass: impact, text: `School rating: ${zipData.school_rating}/10`, impact: impact === 'positive' ? 'high' : impact === 'neutral' ? 'medium' : 'low', impactLabel: impact === 'positive' ? '+Strong' : impact === 'neutral' ? 'Moderate' : 'Weak' });
+            }
+            if (zipData.crime_index !== undefined) {
+                const impact = zipData.crime_index <= 25 ? 'positive' : zipData.crime_index <= 40 ? 'neutral' : 'negative';
+                factors.push({ icon: '🛡️', iconClass: impact, text: `Crime index: ${zipData.crime_index} (lower is better)`, impact: impact === 'positive' ? 'high' : impact === 'neutral' ? 'medium' : 'low', impactLabel: impact === 'positive' ? '+Strong' : impact === 'neutral' ? 'Moderate' : 'Weak' });
+            }
+            if (zipData.price_trend_6mo !== undefined) {
+                const impact = zipData.price_trend_6mo >= 5 ? 'positive' : zipData.price_trend_6mo >= 2 ? 'neutral' : 'negative';
+                factors.push({ icon: '📈', iconClass: impact, text: `6-month price trend: ${formatPercent(zipData.price_trend_6mo)}`, impact: impact === 'positive' ? 'high' : impact === 'neutral' ? 'medium' : 'low', impactLabel: impact === 'positive' ? '+Strong' : impact === 'neutral' ? 'Moderate' : 'Weak' });
+            }
+            if (zipData.walkability_score) {
+                const impact = zipData.walkability_score >= 60 ? 'positive' : zipData.walkability_score >= 35 ? 'neutral' : 'negative';
+                factors.push({ icon: '🚶', iconClass: impact, text: `Walkability: ${zipData.walkability_score}/100`, impact: impact === 'positive' ? 'high' : impact === 'neutral' ? 'medium' : 'low', impactLabel: impact === 'positive' ? '+Strong' : impact === 'neutral' ? 'Moderate' : 'Weak' });
+            }
+            return factors;
+        }
+
+        function generateExpertAnalysis(zipData, timeline) {
+            const score = zipData.timelines[timeline].score;
+            const location = zipData.location || zipData.municipality || 'This area';
+            if (score >= 90) return `<h4>Market Analysis</h4><p>${location} represents exceptional investment potential with top-tier fundamentals across all metrics.</p>`;
+            if (score >= 80) return `<h4>Market Analysis</h4><p>${location} shows strong market characteristics favorable for appreciation.</p>`;
+            if (score >= 70) return `<h4>Market Analysis</h4><p>${location} demonstrates solid fundamentals with selective opportunities.</p>`;
+            return `<h4>Market Analysis</h4><p>${location} shows moderate potential. Careful due diligence recommended.</p>`;
+        }
+
+        function openScoreDetail(zipData, timeline) {
+            const timelineData = zipData.timelines[timeline];
+            document.getElementById('scoreDetailTimeline').textContent = `${zipData.zip} — ${timelineLabels[timeline]}`;
+            document.getElementById('scoreDetailValue').textContent = timelineData.score;
+            const recBadge = document.getElementById('scoreDetailRec');
+            recBadge.textContent = timelineData.rec;
+            recBadge.className = 'rec-badge ' + getRecClass(timelineData.rec);
+            const factors = generateScoreFactors(zipData, timeline);
+            document.getElementById('scoreFactorList').innerHTML = factors.map(f => `<li><div class="factor-icon ${f.iconClass}">${f.icon}</div><span>${f.text}</span><span class="factor-impact ${f.impact}">${f.impactLabel}</span></li>`).join('');
+            document.getElementById('expertAnalysis').innerHTML = generateExpertAnalysis(zipData, timeline);
+            document.getElementById('scoreDetailOverlay').classList.add('visible');
+        }
+
+        function closeScoreDetail() { document.getElementById('scoreDetailOverlay').classList.remove('visible'); }
+        document.getElementById('scoreDetailOverlay').addEventListener('click', e => { if (e.target === document.getElementById('scoreDetailOverlay')) closeScoreDetail(); });
+        document.querySelector('.score-detail-close').addEventListener('click', closeScoreDetail);
+
+        function openDetailPanel(zipData) {
+            document.getElementById('panel-zip').textContent = zipData.zip;
+            document.getElementById('panel-location').textContent = zipData.location || zipData.municipality || currentCity;
+
+            const timelinesHtml = ['present', 'mo18', 'yr3', 'yr5'].map(t => `
+                <div class="timeline-score-box ${currentTimeline === t ? 'active' : ''}" data-timeline="${t}" data-zip="${zipData.zip}">
+                    <div class="label">${timelineLabels[t]}</div>
+                    <div class="score">${zipData.timelines[t].score}</div>
+                    <div class="rec ${getRecClass(zipData.timelines[t].rec)}">${zipData.timelines[t].rec}</div>
+                </div>
+            `).join('');
+            document.getElementById('panel-timelines').innerHTML = timelinesHtml;
+
+            document.querySelectorAll('#panel-timelines .timeline-score-box').forEach(box => {
+                box.addEventListener('click', () => openScoreDetail(zipData, box.dataset.timeline));
+            });
+
+            const trendClass = zipData.price_trend_6mo > 0 ? 'trend-up' : 'trend-down';
+            document.getElementById('panel-market').innerHTML = `
+                <div class="signal-item"><div class="label">Median Home Value</div><div class="value">${formatCurrency(zipData.median_home_value)}</div></div>
+                <div class="signal-item"><div class="label">6-Month Trend</div><div class="value ${trendClass}">${formatPercent(zipData.price_trend_6mo)}</div></div>
+                <div class="signal-item"><div class="label">Median Rent</div><div class="value">${formatCurrency(zipData.median_rent)}</div></div>
+                <div class="signal-item"><div class="label">Active Buyers</div><div class="value">${zipData.buyers || 0}</div></div>
+            `;
+
+            document.getElementById('panel-quality').innerHTML = `
+                <div class="signal-item"><div class="label">School Rating</div><div class="value">${zipData.school_rating || 'N/A'}/10</div><div class="metric-bar"><div class="metric-bar-fill" style="width:${(zipData.school_rating || 0) * 10}%"></div></div></div>
+                <div class="signal-item"><div class="label">Crime Index</div><div class="value">${zipData.crime_index || 'N/A'}</div><div class="subtext">Lower is better</div></div>
+                <div class="signal-item"><div class="label">Walkability</div><div class="value">${zipData.walkability_score || 'N/A'}</div><div class="metric-bar"><div class="metric-bar-fill" style="width:${zipData.walkability_score || 0}%"></div></div></div>
+                <div class="signal-item"><div class="label">Development</div><div class="value">${zipData.development_index || 'N/A'}</div><div class="metric-bar"><div class="metric-bar-fill" style="width:${zipData.development_index || 0}%"></div></div></div>
+            `;
+
+            document.getElementById('detail-panel').classList.add('open');
+            setTimeout(() => theMap.invalidateSize(), 300);
+        }
+
+        function closeDetailPanel() {
+            document.getElementById('detail-panel').classList.remove('open');
+            setTimeout(() => theMap.invalidateSize(), 300);
+        }
+        document.querySelector('.panel-close').addEventListener('click', closeDetailPanel);
+
+        async function fetchCityData(cityName, state) {
+            showLoading(true);
+            try {
+                const response = await fetch(`/api/heat-map/desirability?city=${encodeURIComponent(cityName)}&state=${state}`);
+                if (!response.ok) throw new Error('City not found');
+                homeliftData = await response.json();
+                if (homeliftData.length > 0) {
+                    updateMap();
+                } else {
+                    alert('No data found for this city. Try another location.');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('Could not load data. Please try again.');
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        function updateMap() {
+            // Clear existing layers
+            if (geoJsonLayer) theMap.removeLayer(geoJsonLayer);
+            if (markersLayer) theMap.removeLayer(markersLayer);
+
+            // Load heatmap (choropleth)
+            if (heatmapVisible) {
+                const geoJsonUrl = `https://raw.githubusercontent.com/OpenDataDE/State-zip-code-GeoJSON/master/${stateGeoJsonMap[currentState]}_zip_codes_geo.min.json`;
+                fetch(geoJsonUrl)
+                    .then(r => r.json())
+                    .then(data => {
+                        geoJsonLayer = L.geoJSON(data, {
+                            style: feature => {
+                                const zip = feature.properties.ZCTA5CE10;
+                                const zipData = homeliftData.find(z => z.zip === zip);
+                                if (!zipData) return { fillColor: '#e5e7eb', weight: 1, opacity: 0.3, color: 'white', fillOpacity: 0.2 };
+                                const score = zipData.timelines[currentTimeline].score;
+                                return { fillColor: getColor(score), weight: 2, opacity: 1, color: 'white', fillOpacity: 0.65 };
+                            },
+                            onEachFeature: (feature, layer) => {
+                                const zip = feature.properties.ZCTA5CE10;
+                                const zipData = homeliftData.find(z => z.zip === zip);
+                                if (!zipData) return;
+                                const timelineData = zipData.timelines[currentTimeline];
+                                const popup = `
+                                    <div style="font-size:20px;font-weight:700">${zipData.zip}</div>
+                                    <div style="color:#64748b;margin-bottom:8px">${zipData.location}</div>
+                                    <div style="font-size:16px;font-weight:600">Score: ${timelineData.score}</div>
+                                    <div class="${getRecClass(timelineData.rec)}" style="display:inline-block;padding:3px 10px;border-radius:4px;font-size:11px;font-weight:600;margin:6px 0">${timelineData.rec}</div>
+                                `;
+                                layer.bindPopup(popup);
+                                layer.on({
+                                    mouseover: e => e.target.setStyle({weight:3, fillOpacity:0.85}),
+                                    mouseout: e => e.target.setStyle({weight:2, fillOpacity:0.65}),
+                                    click: () => openDetailPanel(zipData)
+                                });
+                            },
+                            filter: feature => homeliftData.some(z => z.zip === feature.properties.ZCTA5CE10)
+                        }).addTo(theMap);
+
+                        if (geoJsonLayer.getBounds().isValid()) {
+                            theMap.fitBounds(geoJsonLayer.getBounds(), { padding: [50, 50] });
+                        }
+                    });
+            }
+
+            // Load markers
+            if (markersVisible) {
+                markersLayer = L.layerGroup().addTo(theMap);
+                // Would need lat/lng for markers - skip for now or use zip centroids
+            }
+        }
+
+        function searchCity() {
+            const input = document.getElementById('citySearch').value.trim();
+            if (!input) { alert('Please enter a city'); return; }
+            const parts = input.split(',').map(p => p.trim());
+            currentCity = parts[0];
+            currentState = parts[1] ? parts[1].toUpperCase() : 'OH';
+            if (!stateGeoJsonMap[currentState]) {
+                alert(`State "${currentState}" not supported. Try: OH, TX, TN, NC, GA, FL, CA, NY, CO`);
+                return;
+            }
+            closeDetailPanel();
+            fetchCityData(currentCity, currentState);
+        }
+
+        // Toggle handlers - mutually exclusive (one on = other off), but both can be off
+        document.getElementById('toggleHeatmap').addEventListener('click', function() {
+            if (heatmapVisible) {
+                // Turn off heatmap
+                heatmapVisible = false;
+            } else {
+                // Turn on heatmap, turn off markers
+                heatmapVisible = true;
+                markersVisible = false;
+                document.getElementById('toggleMarkers').classList.remove('on');
+            }
+            this.classList.toggle('on', heatmapVisible);
+            if (homeliftData.length > 0) updateMap();
+        });
+
+        document.getElementById('toggleMarkers').addEventListener('click', function() {
+            if (markersVisible) {
+                // Turn off markers
+                markersVisible = false;
+            } else {
+                // Turn on markers, turn off heatmap
+                markersVisible = true;
+                heatmapVisible = false;
+                document.getElementById('toggleHeatmap').classList.remove('on');
+            }
+            this.classList.toggle('on', markersVisible);
+            if (homeliftData.length > 0) updateMap();
+        });
+
+        // Timeline buttons
+        document.querySelectorAll('.timeline-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.timeline-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentTimeline = btn.dataset.timeline;
+                if (homeliftData.length > 0) updateMap();
+            });
+        });
+
+        // Search
+        document.getElementById('searchBtn').addEventListener('click', searchCity);
+        document.getElementById('citySearch').addEventListener('keypress', e => { if (e.key === 'Enter') searchCity(); });
+
+        // Load initial city
+        fetchCityData(currentCity, currentState);
+    });
+    </script>
+</body>
+</html>
